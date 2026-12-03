@@ -133,6 +133,8 @@ jobs:
             ./pkg/core/templates/...
 
       - name: Run cmd run tests
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
         run: |
           go test \
             -race \
