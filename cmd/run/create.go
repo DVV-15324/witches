@@ -69,6 +69,6 @@ func WitchesCreate(project string) error {
 	fmt.Printf("\nNext steps:\n")
 	fmt.Printf("  cd %s\n", project)
 	fmt.Printf("  Edit witches.env\n")
-	fmt.Printf("  witches database generate\n")
+	fmt.Printf("  witches init\n")
 	return nil
 }
