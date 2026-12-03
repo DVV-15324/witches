@@ -10,6 +10,7 @@ import (
 
 var migrateCmd = &cobra.Command{
 	Use: "migrate",
+	Run: func(cmd *cobra.Command, args []string) {},
 }
 
 func getMigrateConfig(pathArg string) (*utils.Config, string, error) {
@@ -107,13 +108,4 @@ var migrateForceCmd = &cobra.Command{
 		}
 		return cmd_migrate.WitchesMigrateForce(cfg, migratePath, version)
 	},
-}
-
-func init() {
-	migrateCmd.AddCommand(migrateDropCmd)
-	migrateCmd.AddCommand(migrateUpCmd)
-	migrateCmd.AddCommand(migrateDownCmd)
-	migrateCmd.AddCommand(migrateForceCmd)
-	migrateCmd.AddCommand(migrateVersionCmd)
-	rootCmd.AddCommand(migrateCmd)
 }
