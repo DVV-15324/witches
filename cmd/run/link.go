@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	cmd_utils "github.com/DVV-15324/witches/cmd/utils"
 	templates "github.com/DVV-15324/witches/pkg/core/templates"
@@ -21,7 +22,10 @@ func WitchesLink(domainName, repoURL string) error {
 	if err != nil {
 		return fmt.Errorf("stat go.mod: %w", err)
 	}
-
+	domainPath := filepath.Join("internal", domainName)
+	if _, err := os.Stat(domainPath); err == nil {
+		return fmt.Errorf("domain '%s' already exists", domainName)
+	}
 	projectPath, err := getwdWitchesLink()
 	if err != nil {
 		return fmt.Errorf("get working directory: %w", err)
