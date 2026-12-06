@@ -55,7 +55,7 @@ func (m *{{.NameCap}}Module) RegisterProtectedRoutes(gen *w_handl.SwaggerGenerat
 		Build()
 
 	// --- Get by ID ---
-	gen.POST("/v1/{{.Name}}/get").
+	gen.POST("/v1/{{.Name}}/:id").
 		Summary("Get {{.NameCap}} by ID").
 		Description("Get {{.NameCap}} details by ID").
 		Tags("{{.Name}}").
