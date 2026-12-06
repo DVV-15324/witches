@@ -1,24 +1,18 @@
 package handler
 
 import (
-	"time"
 	mapping "{{.ProjectName}}/internal/{{.Name}}/mapping"
-	"strconv"
 	w_resp "github.com/DVV-15324/witches/pkg/core/response"
 	"github.com/gin-gonic/gin"
+	"{{.ProjectName}}/internal/shared/utils"
 	w_utils "github.com/DVV-15324/witches/pkg/core/utils"
 )
 
 func (h *{{.NameCap}}Handler) GetByID() func(*gin.Context) {
 	return func(ctx *gin.Context) {
-	id, err := strconv.Atoi(ctx.Param("id"))
-	if err != nil {
-		resp := w_resp.NewAppError(400, err, time.Now())
-		w_resp.WriteErrorWithLog(ctx, h.core.Logger, h.core.Config, resp)
-		return
-	}
-
-	data, err_get := h.usecase.GetByID(ctx.Request.Context(), id)
+	id := ctx.Param("id")
+	uid := utils.DecodeFromBase58(id)
+	data, err_get := h.usecase.GetByID(ctx.Request.Context(), int(uid.LocalID))
 	if err_get != nil {
 		w_resp.WriteErrorWithLog(ctx, h.core.Logger, h.core.Config, err_get)
 		return
