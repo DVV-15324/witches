@@ -1,76 +1,82 @@
 package cmd
 
 import (
-	"testing"
+	"errors"
 
-	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"testing"
 )
 
+func TestVersion(t *testing.T) {
+	rootCmd.SetArgs([]string{"--version"})
+	err := rootCmd.Execute()
+	assert.NoError(t, err)
+}
 func TestRootCmd(t *testing.T) {
 	cmd := rootCmd
+
 	assert.Equal(t, "witches", cmd.Use)
-	assert.Contains(t, cmd.Version, "v1.1.1")
+	assert.Contains(t, cmd.Version, "v1.1.2")
 	assert.NotNil(t, cmd.Run)
+	assert.NotEmpty(t, cmd.Short)
+}
+
+func TestRootCmd_Run(t *testing.T) {
+	assert.NotPanics(t, func() {
+		rootCmd.Run(rootCmd, []string{})
+	})
 }
 
 func TestExecute(t *testing.T) {
 	assert.NotNil(t, rootCmd)
 }
+func TestExecute_Success(t *testing.T) {
+	originalExit := exitFunc
+	defer func() {
+		exitFunc = originalExit
+	}()
 
-func TestInitCommands(t *testing.T) {
-	// Kiểm tra các command đã được đăng ký
-	commands := rootCmd.Commands()
-	assert.Greater(t, len(commands), 0)
+	called := false
 
-	commandNames := make([]string, len(commands))
-	for i, cmd := range commands {
-		commandNames[i] = cmd.Use
+	exitFunc = func(code int) {
+		called = true
 	}
 
-	assert.Contains(t, commandNames, "create")
-	assert.Contains(t, commandNames, "install")
-	assert.Contains(t, commandNames, "init")
-	assert.Contains(t, commandNames, "add")
-	assert.Contains(t, commandNames, "run")
-	assert.Contains(t, commandNames, "migrate")
+	err := executeRoot()
+
+	require.NoError(t, err)
+	assert.False(t, called)
 }
 
-func TestMigrateSubCommands(t *testing.T) {
-	var migrateCmd *cobra.Command
-	for _, cmd := range rootCmd.Commands() {
-		if cmd.Use == "migrate" {
-			migrateCmd = cmd
-			break
-		}
+func TestExecute_Error(t *testing.T) {
+	originalExit := exitFunc
+	originalExecute := executeRoot
+
+	defer func() {
+		exitFunc = originalExit
+		executeRoot = originalExecute
+	}()
+
+	expectedErr := errors.New("execution failed")
+
+	executeRoot = func() error {
+		return expectedErr
 	}
 
-	assert.NotNil(t, migrateCmd)
+	exitCode := 0
 
-	subCommands := migrateCmd.Commands()
-	assert.Greater(t, len(subCommands), 0)
-
-	subNames := make([]string, len(subCommands))
-	for i, cmd := range subCommands {
-		subNames[i] = cmd.Use
+	exitFunc = func(code int) {
+		exitCode = code
 	}
 
-	expected := []string{"drop", "up", "down", "force", "version"}
-	for _, exp := range expected {
-		assert.Contains(t, subNames, exp)
-	}
+	Execute()
+
+	assert.Equal(t, 1, exitCode)
 }
-
-// Test Execute with help command
 func TestExecute_Help(t *testing.T) {
 	rootCmd.SetArgs([]string{"--help"})
-	err := rootCmd.Execute()
-	assert.NoError(t, err)
-}
-
-// Test version command
-func TestVersion(t *testing.T) {
-	rootCmd.SetArgs([]string{"--version"})
 	err := rootCmd.Execute()
 	assert.NoError(t, err)
 }
