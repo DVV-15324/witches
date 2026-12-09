@@ -2,6 +2,7 @@ package template
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,12 +15,8 @@ import (
 )
 
 var githubAPIBase = "https://api.github.com"
-var httpDo = func(req *http.Request) (*http.Response, error) {
-	return http.DefaultClient.Do(req)
-}
 
 func TestAddGoDomainFromLink_Golden(t *testing.T) {
-
 	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/repos/owner/repo":
@@ -221,10 +218,26 @@ var (ObjectUser int64 = 1)
 }
 
 func TestAddGoDomainFromLink_NoGoMod(t *testing.T) {
-	tmpDir := t.TempDir()
+	resetAddGoDomainSeams(t)
 
-	err := AddGoDomainFromLink(tmpDir, "github.com/example/project", "book", "https://github.com/owner/repo")
-	assert.Error(t, err)
+	fetchTemplateFilesFromGitFunc = func(repoURL string, target string) (map[string]string, error) {
+		return map[string]string{
+			"internal/book/model/model.go": "package model\n",
+		}, nil
+	}
+
+	getCurrentModuleFunc = func(project string) (string, error) {
+		return "", fmt.Errorf("failed to read go.mod")
+	}
+
+	err := AddGoDomainFromLink(
+		t.TempDir(),
+		"project",
+		"book",
+		"https://github.com/owner/repo",
+	)
+
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to get target module")
 }
 
@@ -301,19 +314,26 @@ func resetAddGoDomainSeams(t *testing.T) {
 func TestAddGoDomainFromLink_GetCurrentModuleError(t *testing.T) {
 	resetAddGoDomainSeams(t)
 
-	getCurrentModuleFunc = func(string) (string, error) {
-		return "", errors.New("cannot read go.mod")
+	fetchTemplateFilesFromGitFunc = func(repoURL string, targetDomain string) (map[string]string, error) {
+		return map[string]string{
+			"internal/book/model/model.go": "package model\n",
+		}, nil
+	}
+
+	getCurrentModuleFunc = func(project string) (string, error) {
+		return "", fmt.Errorf("mock go.mod error")
 	}
 
 	err := AddGoDomainFromLink(
 		t.TempDir(),
-		"github.com/example/project",
+		"project",
 		"book",
 		"https://github.com/example/repo",
 	)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to get target module")
+	assert.Contains(t, err.Error(), "mock go.mod error")
 }
 func TestAddGoDomainFromLink_NoTemplateFiles(t *testing.T) {
 	resetAddGoDomainSeams(t)
@@ -717,4 +737,182 @@ func TestAddGoDomainFromLink_RoutersFileNotFound(t *testing.T) {
 	)
 
 	require.NoError(t, err)
+}
+func TestAddGoDomainFromLink_FetchError(t *testing.T) {
+	resetAddGoDomainSeams(t)
+
+	fetchTemplateFilesFromGitFunc = func(
+		repoURL, domainName string,
+	) (map[string]string, error) {
+		return nil, errors.New("fetch failed")
+	}
+
+	err := AddGoDomainFromLink(
+		t.TempDir(),
+		"github.com/example/project",
+		" My Book ",
+		"https://github.com/example/repo",
+	)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "fetch templates")
+}
+func TestAddGoDomainFromPath_SourceNotExist(t *testing.T) {
+	err := AddGoDomainFromPath(
+		t.TempDir(),
+		"project",
+		"book",
+		filepath.Join(t.TempDir(), "not-exist"),
+	)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "source path")
+}
+func TestAddGoDomainFromPath_SourceIsFile(t *testing.T) {
+	sourceFile := filepath.Join(t.TempDir(), "source.go")
+	require.NoError(t, os.WriteFile(sourceFile, []byte("package main"), 0644))
+
+	err := AddGoDomainFromPath(
+		t.TempDir(),
+		"project",
+		"book",
+		sourceFile,
+	)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "source path must be a directory")
+}
+func TestAddGoDomainFromPath_NoGoMod(t *testing.T) {
+	sourceDir := t.TempDir()
+
+	err := AddGoDomainFromPath(
+		t.TempDir(),
+		"project",
+		"book",
+		sourceDir,
+	)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "detect source module")
+}
+func TestAddGoDomainFromPath_NoTemplateFiles(t *testing.T) {
+	sourceDir := t.TempDir()
+	projectDir := t.TempDir()
+
+	require.NoError(t, os.WriteFile(
+		filepath.Join(sourceDir, "go.mod"),
+		[]byte("module github.com/example/source\n"),
+		0644,
+	))
+
+	require.NoError(t, os.WriteFile(
+		filepath.Join(projectDir, "go.mod"),
+		[]byte("module github.com/example/project\n"),
+		0644,
+	))
+
+	err := AddGoDomainFromPath(
+		projectDir,
+		"project",
+		"book",
+		sourceDir,
+	)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no files found")
+}
+func TestAddGoDomainFromPath_Success(t *testing.T) {
+	sourceDir := t.TempDir()
+	projectDir := t.TempDir()
+
+	// go.mod của source
+	require.NoError(t, os.WriteFile(
+		filepath.Join(sourceDir, "go.mod"),
+		[]byte("module github.com/example/source\n"),
+		0644,
+	))
+
+	// go.mod của project đích
+	require.NoError(t, os.WriteFile(
+		filepath.Join(projectDir, "go.mod"),
+		[]byte("module github.com/example/project\n"),
+		0644,
+	))
+
+	modelDir := filepath.Join(sourceDir, "internal", "book", "model")
+	require.NoError(t, os.MkdirAll(modelDir, 0755))
+
+	require.NoError(t, os.WriteFile(
+		filepath.Join(modelDir, "model.go"),
+		[]byte("package model\n"),
+		0644,
+	))
+
+	err := AddGoDomainFromPath(
+		projectDir,
+		"project",
+		"book",
+		sourceDir,
+	)
+	require.NoError(t, err)
+
+	outputFile := filepath.Join(
+		projectDir,
+		"internal",
+		"book",
+		"model",
+		"model.go",
+	)
+
+	_, err = os.Stat(outputFile)
+	require.NoError(t, err)
+}
+func TestGetModuleNameFromPath(t *testing.T) {
+	t.Run("empty_module", func(t *testing.T) {
+		dir := t.TempDir()
+		goModPath := filepath.Join(dir, "go.mod")
+
+		content := []byte("module \"\"\n")
+
+		err := os.WriteFile(goModPath, content, 0644)
+		require.NoError(t, err)
+
+		// Kiểm tra nội dung thực tế đã ghi.
+		actual, err := os.ReadFile(goModPath)
+		require.NoError(t, err)
+		assert.Equal(t, string(content), string(actual))
+
+		t.Logf("go.mod content: %q", string(actual))
+
+		_, err = GetModuleNameFromPath(dir)
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "empty module name")
+	})
+
+	t.Run("module declaration missing", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(
+			filepath.Join(dir, "go.mod"),
+			[]byte("go 1.23\n"),
+			0644,
+		))
+
+		_, err := GetModuleNameFromPath(dir)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "module declaration not found")
+	})
+
+	t.Run("quoted module name", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(
+			filepath.Join(dir, "go.mod"),
+			[]byte(`module "github.com/example/source"`+"\n"),
+			0644,
+		))
+
+		got, err := GetModuleNameFromPath(dir)
+		require.NoError(t, err)
+		assert.Equal(t, "github.com/example/source", got)
+	})
 }
