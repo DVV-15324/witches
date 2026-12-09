@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"strings"
 
 	"path/filepath"
 
@@ -15,56 +16,43 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//  Test GeneratorEasyJson
+func TestGeneratorEasyJsonDTO(t *testing.T) {
+	tmpDir := t.TempDir()
+	inputDir := filepath.Join(tmpDir, "dto")
+	require.NoError(t, os.MkdirAll(inputDir, 0755))
+	source := `package dto
 
-func TestGeneratorEasyJsonRequest(t *testing.T) {
-	rootDir := findProjectRoot(t)
-	inputDir := filepath.Join(rootDir, "pkg", "core", "easyjson", "test", "request")
-	outputDir := inputDir
-	oldGenFile := filepath.Join(outputDir, "request_easyjson.go")
-	_ = os.Remove(oldGenFile)
-
-	fset := token.NewFileSet()
-	err := GeneratorEasyJson(fset, inputDir, outputDir)
-	assert.NoError(t, err)
-
-	if _, err = os.Stat(oldGenFile); err == nil {
-		t.Logf("Generated file found: %s", oldGenFile)
-	} else {
-		t.Log("No generated file")
-	}
+type User struct {
+    ID   int    ` + "`json:\"id\"`" + `
+    Name string ` + "`json:\"name\"`" + `
 }
 
-func TestGeneratorEasyJsonResponse(t *testing.T) {
-	rootDir := findProjectRoot(t)
-	inputDir := filepath.Join(rootDir, "pkg", "core", "easyjson", "test", "response")
-	outputDir := inputDir
-	oldGenFile := filepath.Join(outputDir, "response_easyjson.go")
-	_ = os.Remove(oldGenFile)
-
-	fset := token.NewFileSet()
-	err := GeneratorEasyJson(fset, inputDir, outputDir)
-	assert.NoError(t, err)
-
-	if _, err = os.Stat(oldGenFile); err == nil {
-		t.Logf("Generated file found: %s", oldGenFile)
-	} else {
-		t.Log("No generated file")
-	}
+func (u *User) TableName() string {
+    return "user"
 }
+
+func (u *User) GenEasyJson() {}
+`
+	userFile := filepath.Join(inputDir, "user.go")
+	require.NoError(t, os.WriteFile(userFile, []byte(source), 0644))
+	fset := token.NewFileSet()
+	err := GeneratorEasyJson(fset, inputDir, inputDir)
+	require.NoError(t, err)
+	generatedFile := filepath.Join(inputDir, "user_easyjson.go")
+	_, err = os.Stat(generatedFile)
+	require.NoError(t, err, "expected generated file")
+}
+
 func TestGeneratorEasyJson_InputIsFile(t *testing.T) {
 	// Kiểm tra easyjson có installed không
 	if _, err := exec.LookPath("easyjson"); err != nil {
 		t.Skip("easyjson not installed, skipping test")
 	}
-
 	tmpDir := t.TempDir()
-
 	// Tạo go.mod để easyjson có thể chạy
 	goMod := filepath.Join(tmpDir, "go.mod")
 	err := os.WriteFile(goMod, []byte("module test\ngo 1.21"), 0644)
 	require.NoError(t, err)
-
 	// Tạo file Go với marker GenEasyJson
 	goFile := filepath.Join(tmpDir, "test.go")
 	content := `package test
@@ -96,7 +84,6 @@ func TestGeneratorEasyJson_OutputDifferentFromInput(t *testing.T) {
 	if _, err := exec.LookPath("easyjson"); err != nil {
 		t.Skip("easyjson not installed, skipping test")
 	}
-
 	tmpDir := t.TempDir()
 
 	// Tạo go.mod
@@ -238,23 +225,6 @@ func TestGenerateEasyJSON_NoEasyJSON(t *testing.T) {
 	assert.Contains(t, err.Error(), "executable")
 }
 
-//  Helper
-
-func findProjectRoot(t *testing.T) string {
-	dir, err := os.Getwd()
-	assert.NoError(t, err)
-
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatal("Cannot find project root")
-		}
-		dir = parent
-	}
-}
 func TestGeneratorEasyJson_FileInputWithOutputDir(t *testing.T) {
 	tmpDir := t.TempDir()
 
@@ -587,6 +557,69 @@ func (r *Request) GenEasyJson() {}
 	)
 
 	err := GeneratorEasyJson(token.NewFileSet(), inputDir, outputDir)
+
+	require.NoError(t, err)
+}
+func TestGeneratorEasyJson_GeneratedFileExists(t *testing.T) {
+	oldGenerate := generateEasyJSONFunc
+	t.Cleanup(func() {
+		generateEasyJSONFunc = oldGenerate
+	})
+
+	inputDir := t.TempDir()
+	outputDir := filepath.Join(t.TempDir(), "output")
+
+	source := `package test
+
+type Request struct{}
+
+func (r *Request) GenEasyJson() {}
+`
+
+	inputFile := filepath.Join(inputDir, "request.go")
+	require.NoError(t, os.WriteFile(inputFile, []byte(source), 0644))
+
+	generateEasyJSONFunc = func(filePath string) error {
+		genFile := strings.TrimSuffix(filePath, ".go") + "_easyjson.go"
+
+		return os.WriteFile(
+			genFile,
+			[]byte("package test"),
+			0644,
+		)
+	}
+
+	err := GeneratorEasyJson(token.NewFileSet(), inputDir, outputDir)
+
+	require.NoError(t, err)
+
+	generatedFile := filepath.Join(outputDir, "request_easyjson.go")
+	_, err = os.Stat(generatedFile)
+	require.NoError(t, err)
+}
+func TestGeneratorEasyJson_GenerateError(t *testing.T) {
+	oldGenerate := generateEasyJSONFunc
+	t.Cleanup(func() {
+		generateEasyJSONFunc = oldGenerate
+	})
+
+	inputDir := t.TempDir()
+
+	source := `package test
+
+type Request struct{}
+
+func (r *Request) GenEasyJson() {}
+`
+
+	inputFile := filepath.Join(inputDir, "request.go")
+	require.NoError(t, os.WriteFile(inputFile, []byte(source), 0644))
+
+	generateEasyJSONFunc = func(filePath string) error {
+		return errors.New("mock generation error")
+	}
+
+	err := GeneratorEasyJson(token.NewFileSet(), inputDir, "")
 
 	require.NoError(t, err)
 }
