@@ -8,29 +8,41 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var (
+	loadMigrateConfig = utils.Load
+	getMigrationsPath = utils.GetMigrationsURL
+
+	migrateUp      = cmd_migrate.WitchesMigrateUp
+	migrateDown    = cmd_migrate.WitchesMigrateDown
+	migrateDrop    = cmd_migrate.WitchesMigrateDrop
+	migrateVersion = cmd_migrate.WitchesMigrateVersion
+	migrateForce   = cmd_migrate.WitchesMigrateForce
+)
 var migrateCmd = &cobra.Command{
 	Use: "migrate",
 	Run: func(cmd *cobra.Command, args []string) {},
 }
 
 func getMigrateConfig(pathArg string) (*utils.Config, string, error) {
-	cfg := utils.Load()
+	cfg := loadMigrateConfig()
 
 	switch cfg.Env {
 	case "development", "test":
 	case "production":
-		return nil, "", fmt.Errorf("migrate command is not allowed in production")
+		return nil, "", fmt.Errorf(
+			"migrate command is not allowed in production",
+		)
 	default:
 		return nil, "", fmt.Errorf("invalid ENV: %s", cfg.Env)
 	}
 
-	// Nếu pathArg rỗng, hàm GetMigrationsURL của cậu sẽ tự động dùng "migrate/migrations"
-	migratePath := utils.GetMigrationsURL(pathArg)
+	migratePath := getMigrationsPath(pathArg)
 	return cfg, migratePath, nil
 }
 
 var migrateUpCmd = &cobra.Command{
-	Use: "up [path]",
+	Use:   "up [path]",
+	Short: "Applies 1 pending database migrations.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		pathArg := ""
 		if len(args) > 0 {
@@ -40,12 +52,13 @@ var migrateUpCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		return cmd_migrate.WitchesMigrateUp(cfg, migratePath)
+		return migrateUp(cfg, migratePath)
 	},
 }
 
 var migrateDownCmd = &cobra.Command{
-	Use: "down [path]",
+	Use:   "down [path]",
+	Short: "Rolls back 1 the most recent migration.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		pathArg := ""
 		if len(args) > 0 {
@@ -55,12 +68,13 @@ var migrateDownCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		return cmd_migrate.WitchesMigrateDown(cfg, migratePath)
+		return migrateDown(cfg, migratePath)
 	},
 }
 
 var migrateDropCmd = &cobra.Command{
-	Use: "drop [path]",
+	Use:   "drop [path]",
+	Short: "Drops the migration-managed database schema.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		pathArg := ""
 		if len(args) > 0 {
@@ -70,12 +84,13 @@ var migrateDropCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		return cmd_migrate.WitchesMigrateDrop(cfg, migratePath)
+		return migrateDrop(cfg, migratePath)
 	},
 }
 
 var migrateVersionCmd = &cobra.Command{
-	Use: "version [path]",
+	Use:   "version [path]",
+	Short: "Displays the current migration version.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		pathArg := ""
 		if len(args) > 0 {
@@ -85,27 +100,28 @@ var migrateVersionCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		return cmd_migrate.WitchesMigrateVersion(cfg, migratePath)
+		return migrateVersion(cfg, migratePath)
 	},
 }
 
 var migrateForceCmd = &cobra.Command{
-	Use: "force <version> [path]",
+	Use:   "force <version> [path]",
+	Short: "Forces the migration version to the specified value.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) < 1 {
-			return fmt.Errorf("cú pháp đúng: witches migrate force <version> [path]")
+			return fmt.Errorf("correct syntax: witches migrate force <version> [path]")
 		}
-		version := args[0] // args[0] là version (VD: "1")
+		version := args[0] // args[0] version
 
 		pathArg := ""
 		if len(args) > 1 {
-			pathArg = args[1] // args[1] là path (nếu có)
+			pathArg = args[1] // args[1] path
 		}
 
 		cfg, migratePath, err := getMigrateConfig(pathArg)
 		if err != nil {
 			return err
 		}
-		return cmd_migrate.WitchesMigrateForce(cfg, migratePath, version)
+		return migrateForce(cfg, migratePath, version)
 	},
 }
