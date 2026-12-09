@@ -9,6 +9,8 @@ import (
 	templates "github.com/DVV-15324/witches/pkg/core/templates"
 )
 
+var absWitchesLink = filepath.Abs
+var statSourcePathWitches = os.Stat
 var statWitchesLink = os.Stat
 var getwdWitchesLink = os.Getwd
 var linkWitchesLink = templates.AddGoDomainFromLink
@@ -24,7 +26,7 @@ func WitchesLink(domainName, repoURL string) error {
 		return fmt.Errorf("stat go.mod: %w", err)
 	}
 	domainPath := filepath.Join("internal", domainName)
-	if _, err := os.Stat(domainPath); err == nil {
+	if _, err := statWitchesLink(domainPath); err == nil {
 		return fmt.Errorf("domain '%s' already exists", domainName)
 	}
 	projectPath, err := getwdWitchesLink()
@@ -50,16 +52,16 @@ func WitchesLinkPath(domainName string, sourcePath string) error {
 		return fmt.Errorf("stat go.mod: %w", err)
 	}
 	domainPath := filepath.Join("internal", domainName)
-	if _, err := os.Stat(domainPath); err == nil {
+	if _, err := statWitchesLink(domainPath); err == nil {
 		return fmt.Errorf("domain '%s' already exists", domainName)
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("stat domain: %w", err)
 	}
-	sourcePath, err = filepath.Abs(sourcePath)
+	sourcePath, err = absWitchesLink(sourcePath)
 	if err != nil {
 		return fmt.Errorf("resolve source path: %w", err)
 	}
-	sourceInfo, err := os.Stat(sourcePath)
+	sourceInfo, err := statSourcePathWitches(sourcePath)
 	if err != nil {
 		return fmt.Errorf("source path does not exist: %w", err)
 	}
