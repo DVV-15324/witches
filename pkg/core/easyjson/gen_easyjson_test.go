@@ -16,8 +16,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func createTempDirInProject(t *testing.T) string {
+	t.Helper()
+
+	dir, err := os.MkdirTemp(".", "easyjson-test-*")
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		_ = os.RemoveAll(dir)
+	})
+
+	return dir
+}
 func TestGeneratorEasyJsonDTO(t *testing.T) {
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 	inputDir := filepath.Join(tmpDir, "dto")
 	require.NoError(t, os.MkdirAll(inputDir, 0755))
 	source := `package dto
@@ -48,7 +60,7 @@ func TestGeneratorEasyJson_InputIsFile(t *testing.T) {
 	if _, err := exec.LookPath("easyjson"); err != nil {
 		t.Skip("easyjson not installed, skipping test")
 	}
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 	// Tạo go.mod để easyjson có thể chạy
 	goMod := filepath.Join(tmpDir, "go.mod")
 	err := os.WriteFile(goMod, []byte("module test\ngo 1.21"), 0644)
@@ -84,7 +96,7 @@ func TestGeneratorEasyJson_OutputDifferentFromInput(t *testing.T) {
 	if _, err := exec.LookPath("easyjson"); err != nil {
 		t.Skip("easyjson not installed, skipping test")
 	}
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 
 	// Tạo go.mod
 	goMod := filepath.Join(tmpDir, "go.mod")
@@ -122,7 +134,7 @@ func (t *TestStruct) GenEasyJson() {}
 
 // Test input là file nhưng không có marker GenEasyJson
 func TestGeneratorEasyJson_InputFileNoMarker(t *testing.T) {
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 	goFile := filepath.Join(tmpDir, "test.go")
 	content := `package test
 type T struct{}` // không có marker
@@ -136,7 +148,7 @@ type T struct{}` // không có marker
 }
 
 func TestGeneratorEasyJson_InputDirNoMarker(t *testing.T) {
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 	goFile := filepath.Join(tmpDir, "test.go")
 	content := `package test
 type T struct{}`
@@ -175,7 +187,7 @@ func TestGenerateEasyJSON_FileExists(t *testing.T) {
 		t.Skip("easyjson not installed, skipping test")
 	}
 
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 
 	// Tạo go.mod
 	goModContent := `module test
@@ -215,7 +227,7 @@ func TestGenerateEasyJSON_NoEasyJSON(t *testing.T) {
 	defer func() { _ = os.Setenv("PATH", oldPath) }()
 	_ = os.Setenv("PATH", "")
 
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 	tmpFile := filepath.Join(tmpDir, "test.go")
 	err := os.WriteFile(tmpFile, []byte("package test\ntype T struct{}"), 0644)
 	require.NoError(t, err)
@@ -226,7 +238,7 @@ func TestGenerateEasyJSON_NoEasyJSON(t *testing.T) {
 }
 
 func TestGeneratorEasyJson_FileInputWithOutputDir(t *testing.T) {
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 
 	// Tạo file Go với marker
 	goFile := filepath.Join(tmpDir, "test.go")
@@ -264,7 +276,7 @@ func TestGeneratorEasyJson_AbsInputError(t *testing.T) {
 		return filepath.Abs(path)
 	}
 
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 	input := filepath.Join(tmpDir, "test.go")
 	require.NoError(t, os.WriteFile(input, []byte("package test"), 0644))
 
@@ -285,7 +297,7 @@ func TestGeneratorEasyJson_AbsOutputError(t *testing.T) {
 		return filepath.Abs(path)
 	}
 
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 	input := filepath.Join(tmpDir, "test.go")
 	require.NoError(t, os.WriteFile(input, []byte("package test"), 0644))
 
@@ -295,7 +307,7 @@ func TestGeneratorEasyJson_AbsOutputError(t *testing.T) {
 		"failed to get absolute output path: mock abs output error")
 }
 func TestGeneratorEasyJson_ParseFileError(t *testing.T) {
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 
 	broken := filepath.Join(tmpDir, "broken.go")
 
@@ -320,7 +332,7 @@ func TestGeneratorEasyJson_WalkCallbackError(t *testing.T) {
 		return fn(root, nil, errors.New("mock walk callback error"))
 	}
 
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 
 	err := GeneratorEasyJson(nil, tmpDir, "")
 
@@ -334,7 +346,7 @@ func TestGeneratorEasyJson_WalkError(t *testing.T) {
 		return errors.New("mock walk error")
 	}
 
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 
 	err := GeneratorEasyJson(nil, tmpDir, "")
 
@@ -390,7 +402,7 @@ func TestGeneratorEasyJson_CreateBaseOutputDirError(t *testing.T) {
 		return errors.New("mock mkdir error")
 	}
 
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 
 	input := filepath.Join(tmpDir, "test.go")
 	require.NoError(t, os.WriteFile(
@@ -428,7 +440,7 @@ func TestGeneratorEasyJson_OutputDirError(t *testing.T) {
 		return nil
 	}
 
-	tmpDir := t.TempDir()
+	tmpDir := createTempDirInProject(t)
 
 	input := filepath.Join(tmpDir, "input")
 	require.NoError(t, os.MkdirAll(input, 0755))
