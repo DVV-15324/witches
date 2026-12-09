@@ -360,3 +360,21 @@ func TestSwaggerGenerator_SetRedisClient_StoreFactory(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Nil(t, store)
 }
+func TestSetRedisClient_NilClient(t *testing.T) {
+	generator := NewSwaggerGenerator(
+		"Test API",
+		"1.0",
+		"localhost:8080",
+		"/api",
+	)
+
+	generator.SetRedisClient(nil)
+
+	require.NotNil(t, generator.storeFactory)
+
+	store, err := generator.storeFactory()
+
+	require.Error(t, err)
+	assert.Nil(t, store)
+	assert.EqualError(t, err, "redis client not configured")
+}

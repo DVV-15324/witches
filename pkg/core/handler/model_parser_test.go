@@ -6,7 +6,16 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+type ParserItem struct {
+	Name string `json:"name"`
+}
+
+type ParserContainer struct {
+	Items []*ParserItem `json:"items"`
+}
 
 func TestModelParser_Register_SimpleStruct(t *testing.T) {
 	parser := NewModelParser()
@@ -191,20 +200,26 @@ func TestModelParser_Register_NestedStruct(t *testing.T) {
 func TestModelParser_Register_SliceOfPointers(t *testing.T) {
 	parser := NewModelParser()
 
-	type Item struct {
-		ID int `json:"id"`
+	models := []*ParserItem{
+		{Name: "item 1"},
+		{Name: "item 2"},
 	}
 
-	type Order struct {
-		Items []*Item `json:"items"`
-	}
+	result := parser.Register(models)
 
-	parser.Register(Order{})
+	assert.Equal(t, "[]ParserItem", result)
 
-	items := parser.schemas["Order"].Properties["items"]
+	schemas := parser.GetSchemas()
 
-	assert.Equal(t, "array", items.Type)
-	assert.Equal(t, "#/definitions/Item", items.Items.Ref)
+	assert.Contains(t, schemas, "ParserItem")
+	assert.Contains(t, schemas, "[]ParserItem")
+	assert.Equal(t, "array", schemas["[]ParserItem"].Type)
+	require.NotNil(t, schemas["[]ParserItem"].Items)
+	assert.Equal(
+		t,
+		"#/definitions/ParserItem",
+		schemas["[]ParserItem"].Items.Ref,
+	)
 }
 func TestModelParser_Register_SliceOfStructs(t *testing.T) {
 	parser := NewModelParser()
@@ -669,4 +684,33 @@ func TestModelParser_RegisterType_UnnamedType(t *testing.T) {
 	got := parser.registerType(typ)
 
 	assert.Equal(t, "string", got)
+}
+func TestModelParser_Register_StructWithSliceOfPointers(t *testing.T) {
+	parser := NewModelParser()
+
+	result := parser.Register(ParserContainer{})
+
+	assert.Equal(t, "ParserContainer", result)
+
+	schemas := parser.GetSchemas()
+
+	// Kiểm tra schema ParserItem đã được đăng ký.
+	itemSchema, exists := schemas["ParserItem"]
+	require.True(t, exists)
+	assert.Equal(t, "object", itemSchema.Type)
+
+	// Kiểm tra schema ParserContainer.
+	containerSchema, exists := schemas["ParserContainer"]
+	require.True(t, exists)
+
+	itemsProperty, exists := containerSchema.Properties["items"]
+	require.True(t, exists)
+
+	assert.Equal(t, "array", itemsProperty.Type)
+	require.NotNil(t, itemsProperty.Items)
+	assert.Equal(
+		t,
+		"#/definitions/ParserItem",
+		itemsProperty.Items.Ref,
+	)
 }
