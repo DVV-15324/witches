@@ -2,6 +2,7 @@ package template
 
 import (
 	"embed"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -327,4 +328,44 @@ func (m *Modules) InitModules() *Modules {
 	for b.Loop() {
 		_ = AddModuleField(filePath, "book", "Book", "github.com/example/project")
 	}
+}
+func TestGenerateSharedDomain_MkdirAllError(t *testing.T) {
+	originalMkdirAll := mkdirGenerateSharedDomainAllFunc
+	t.Cleanup(func() {
+		mkdirGenerateSharedDomainAllFunc = originalMkdirAll
+	})
+
+	expectedErr := errors.New("mkdir failed")
+
+	mkdirGenerateSharedDomainAllFunc = func(path string, perm os.FileMode) error {
+		return expectedErr
+	}
+
+	err := generateSharedDomain(
+		t.TempDir(),
+		ModuleConfig{Name: "book", NameCap: "Book"},
+		testFS,
+	)
+
+	require.ErrorIs(t, err, expectedErr)
+}
+func TestGenerateSharedDomain_CreateFileError(t *testing.T) {
+	originalCreateFile := createGenerateSharedDomainFileFunc
+	t.Cleanup(func() {
+		createGenerateSharedDomainFileFunc = originalCreateFile
+	})
+
+	expectedErr := errors.New("create file failed")
+
+	createGenerateSharedDomainFileFunc = func(name string) (*os.File, error) {
+		return nil, expectedErr
+	}
+
+	err := generateSharedDomain(
+		t.TempDir(),
+		ModuleConfig{Name: "book", NameCap: "Book"},
+		testFS,
+	)
+
+	require.ErrorIs(t, err, expectedErr)
 }
