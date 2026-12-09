@@ -15,28 +15,40 @@ import (
 	"text/template"
 )
 
+var (
+	mkdirGenerateSharedDomainAllFunc   = os.MkdirAll
+	createGenerateSharedDomainFileFunc = os.Create
+)
+
 func generateSharedDomain(projectPath string, config ModuleConfig, templateFs embed.FS) error {
 	sharedDomainDir := filepath.Join(projectPath, "internal", "shared", "domain")
-	if err := os.MkdirAll(sharedDomainDir, 0755); err != nil {
+
+	if err := mkdirGenerateSharedDomainAllFunc(sharedDomainDir, 0755); err != nil {
 		return err
 	}
+
 	destFile := filepath.Join(sharedDomainDir, config.Name+".go")
 	tmplFile := "module/shared/domain/domain.go.tmpl"
+
 	tmplContent, err := templateFs.ReadFile(tmplFile)
 	if err != nil {
 		return fmt.Errorf("template %s not found", tmplFile)
 	}
+
 	tmpl, err := template.New("domain.go.tmpl").Parse(string(tmplContent))
 	if err != nil {
 		return err
 	}
-	file, err := os.Create(destFile)
+
+	file, err := createGenerateSharedDomainFileFunc(destFile)
 	if err != nil {
 		return err
 	}
+
 	defer func() {
 		_ = file.Close()
 	}()
+
 	return tmpl.Execute(file, config)
 }
 
